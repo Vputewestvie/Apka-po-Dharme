@@ -8,19 +8,24 @@ import {
   Sparkles,
   Sun,
   Trash2,
+  Wind,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  addPracticeSetItem,
   addTimerTime,
   analyzeDiary,
   completeTimer,
   completeScheduledPractice,
   createDiaryEntry,
   createPractice,
+  createPracticeSet,
   deletePractice,
+  deletePracticeSet,
   generateAiSchedule,
   loadDashboardData,
   pauseTimer,
+  removePracticeSetItem,
   repeatYesterday,
   resumeTimer,
   saveSchedule,
@@ -28,6 +33,7 @@ import {
   startTimer,
 } from "./api";
 import { SoundBathPlayer } from "./components/SoundBathPlayer";
+import { PranayamaScreen } from "./components/PranayamaScreen";
 import { TimerOverlay } from "./components/TimerOverlay";
 import type {
   DashboardData,
@@ -59,6 +65,7 @@ function useTheme() {
 
 const navigation = [
   { id: "today", label: "Сегодня", icon: Clock3 },
+  { id: "pranayama", label: "Пранаяма", icon: Wind },
   { id: "library", label: "Практики", icon: BookOpen },
   { id: "diary", label: "Дневник", icon: NotebookPen },
   { id: "statistics", label: "Статистика", icon: BarChart3 },
@@ -91,9 +98,18 @@ type ScreenActions = {
   onGenerateAiSchedule: (text: string) => Promise<void>;
   onOpenDiary: () => void;
   onRepeatYesterday: () => Promise<void>;
-  onSaveSchedule: (practiceIds: string[], title: string) => Promise<void>;
+  onSaveSchedule: (
+    practiceIds: string[],
+    title: string,
+    practiceSetByPracticeId?: Record<string, string | null>,
+  ) => Promise<void>;
   onSkipPractice: (item: ScheduledPracticeDto) => Promise<void>;
   onStartPractice: (item: ScheduledPracticeDto) => Promise<void>;
+  onExitPranayama: () => void;
+  onCreatePracticeSet: (title: string) => Promise<void>;
+  onAddPracticeSetItem: (setId: string, practiceId: string) => Promise<void>;
+  onRemovePracticeSetItem: (setId: string, itemId: string) => Promise<void>;
+  onDeletePracticeSet: (setId: string) => Promise<void>;
   timerBusy: string | null;
   activeTimerId: string | null;
 };
@@ -103,7 +119,7 @@ export function App() {
     // Кнопки бота открывают конкретный экран: ?screen=schedule и т.п.
     // Неизвестное значение тихо игнорируется — остаётся «today».
     const requested = new URLSearchParams(window.location.search).get("screen");
-    const valid = ["today", "library", "diary", "statistics"];
+    const valid = ["today", "pranayama", "library", "diary", "statistics"];
     // Раздел «План» объединён с «Практиками», а «Настройки» удалены — тема
     // переехала в шапку. Старые ссылки бота не должны ломаться.
     const mapped =
@@ -249,7 +265,11 @@ export function App() {
     });
   }
 
-  async function handleSaveSchedule(practiceIds: string[], title: string) {
+  async function handleSaveSchedule(
+    practiceIds: string[],
+    title: string,
+    practiceSetByPracticeId?: Record<string, string | null>,
+  ) {
     if (!dashboard) return;
 
     await runBusy("schedule", async () => {
@@ -260,7 +280,46 @@ export function App() {
         practiceIds,
         practices: dashboard.practices,
         hasExistingSchedule: Boolean(dashboard.schedule),
+        practiceSetByPracticeId,
       });
+      await refreshDashboard();
+    });
+  }
+
+  // --- Пулы-наборы ---
+
+  async function handleCreatePracticeSet(setTitle: string) {
+    if (!dashboard || !setTitle.trim()) return;
+
+    await runBusy("set", async () => {
+      await createPracticeSet({ userId: dashboard.userId, title: setTitle.trim() });
+      await refreshDashboard();
+    });
+  }
+
+  async function handleAddPracticeSetItem(setId: string, practiceId: string) {
+    if (!dashboard) return;
+
+    await runBusy(`set-item:${setId}`, async () => {
+      await addPracticeSetItem({ userId: dashboard.userId, setId, practiceId });
+      await refreshDashboard();
+    });
+  }
+
+  async function handleRemovePracticeSetItem(setId: string, itemId: string) {
+    if (!dashboard) return;
+
+    await runBusy(`set-item:${setId}`, async () => {
+      await removePracticeSetItem({ userId: dashboard.userId, setId, itemId });
+      await refreshDashboard();
+    });
+  }
+
+  async function handleDeletePracticeSet(setId: string) {
+    if (!dashboard) return;
+
+    await runBusy(`set-delete:${setId}`, async () => {
+      await deletePracticeSet({ userId: dashboard.userId, setId });
       await refreshDashboard();
     });
   }
@@ -555,6 +614,11 @@ export function App() {
             onSaveSchedule: handleSaveSchedule,
             onSkipPractice: handleSkipPractice,
             onStartPractice: handleStartPractice,
+            onExitPranayama: () => setScreen("today"),
+            onCreatePracticeSet: handleCreatePracticeSet,
+            onAddPracticeSetItem: handleAddPracticeSetItem,
+            onRemovePracticeSetItem: handleRemovePracticeSetItem,
+            onDeletePracticeSet: handleDeletePracticeSet,
             timerBusy,
             activeTimerId: activeTimer?.item.id ?? null,
           })
@@ -646,6 +710,19 @@ function renderScreen(
           onDeletePractice={actions.onDeletePractice}
           onRepeatYesterday={actions.onRepeatYesterday}
           onSaveSchedule={actions.onSaveSchedule}
+          onCreatePracticeSet={actions.onCreatePracticeSet}
+          onAddPracticeSetItem={actions.onAddPracticeSetItem}
+          onRemovePracticeSetItem={actions.onRemovePracticeSetItem}
+          onDeletePracticeSet={actions.onDeletePracticeSet}
+        />
+      );
+    case "pranayama":
+      return (
+        <PranayamaScreen
+          scheduledItems={dashboard.schedule?.items ?? []}
+          practiceMap={practiceMap}
+          onCompletePractice={actions.onCompletePractice}
+          onExit={actions.onExitPranayama}
         />
       );
     case "diary":
@@ -844,7 +921,15 @@ function PracticesScreen(props: {
   }) => Promise<void>;
   onDeletePractice: (practiceId: string) => Promise<void>;
   onRepeatYesterday: () => Promise<void>;
-  onSaveSchedule: (practiceIds: string[], title: string) => Promise<void>;
+  onSaveSchedule: (
+    practiceIds: string[],
+    title: string,
+    practiceSetByPracticeId?: Record<string, string | null>,
+  ) => Promise<void>;
+  onCreatePracticeSet: (title: string) => Promise<void>;
+  onAddPracticeSetItem: (setId: string, practiceId: string) => Promise<void>;
+  onRemovePracticeSetItem: (setId: string, itemId: string) => Promise<void>;
+  onDeletePracticeSet: (setId: string) => Promise<void>;
 }) {
   const items = useMemo(
     () => [...(props.dashboard.schedule?.items ?? [])].sort((a, b) => a.order - b.order),
@@ -852,6 +937,12 @@ function PracticesScreen(props: {
   );
   const plannedIds = useMemo(() => items.map((item) => item.practiceId), [items]);
   const completedCount = items.filter((item) => item.status === "completed").length;
+  /** practiceId →setId: замена практик в плане не должна терять набор. */
+  const setByPracticeId = useMemo(() => {
+    const map: Record<string, string | null> = {};
+    for (const item of items) map[item.practiceId] = item.practiceSetId ?? null;
+    return map;
+  }, [items]);
 
   const [title, setTitle] = useState(props.dashboard.schedule?.title || "Мой день");
   const [titleDirty, setTitleDirty] = useState(false);
@@ -859,6 +950,8 @@ function PracticesScreen(props: {
   const [newTitle, setNewTitle] = useState("");
   const [category, setCategory] = useState("Тело");
   const [duration, setDuration] = useState("20");
+  const [newSetTitle, setNewSetTitle] = useState("");
+  const [setChoice, setSetChoice] = useState<Record<string, string>>({});
 
   // Название дня подтягивается из расписания, пока пользователь его не правил.
   useEffect(() => {
@@ -873,7 +966,31 @@ function PracticesScreen(props: {
       : [...plannedIds, practiceId];
 
     setTogglingId(practiceId);
-    void props.onSaveSchedule(next, title).finally(() => setTogglingId(null));
+    void props
+      .onSaveSchedule(next, title, setByPracticeId)
+      .finally(() => setTogglingId(null));
+  }
+
+  /** Добавляет весь набор в план: практики разворачиваются в обычные пункты. */
+  function toggleSetInPlan(setId: string) {
+    const set = props.dashboard.practiceSets.find((candidate) => candidate.id === setId);
+    if (!set || set.items.length === 0) return;
+
+    const setPracticeIds = set.items.map((item) => item.practiceId);
+    const allInPlan = setPracticeIds.every((id) => plannedIds.includes(id));
+    const next = allInPlan
+      ? plannedIds.filter((id) => !setPracticeIds.includes(id))
+      : [...plannedIds, ...setPracticeIds.filter((id) => !plannedIds.includes(id))];
+
+    const nextSetMap = { ...setByPracticeId };
+    for (const practiceId of setPracticeIds) {
+      nextSetMap[practiceId] = allInPlan ? null : setId;
+    }
+
+    setTogglingId(setId);
+    void props
+      .onSaveSchedule(next, title, nextSetMap)
+      .finally(() => setTogglingId(null));
   }
 
   function saveTitle() {
@@ -906,6 +1023,12 @@ function PracticesScreen(props: {
   const createBusy = props.busy === "practice";
   const repeatBusy = props.busy === "repeat";
   const scheduleBusy = props.busy === "schedule";
+  const setBusy = props.busy === "set";
+  const sets = props.dashboard.practiceSets;
+  const setTitleById = useMemo(
+    () => new Map(sets.map((set) => [set.id, set.title])),
+    [sets],
+  );
 
   return (
     <section className="stack">
@@ -960,6 +1083,9 @@ function PracticesScreen(props: {
                   <div>
                     <strong>{props.practiceMap.get(item.practiceId)?.title ?? "Практика"}</strong>
                     <p>
+                      {item.practiceSetId && setTitleById.get(item.practiceSetId)
+                        ? `${setTitleById.get(item.practiceSetId)} · `
+                        : ""}
                       {item.plannedStartTime ?? "Без времени"} · {item.plannedDurationMinutes} мин
                     </p>
                   </div>
@@ -1063,7 +1189,257 @@ function PracticesScreen(props: {
           })}
         </div>
       </article>
+
+      <article className="panel">
+        <div className="panel-head">
+          <div>
+            <span className="eyebrow">Пулы</span>
+            <h2>
+              {sets.length} {pluralRu(sets.length, "набор", "набора", "наборов")}
+            </h2>
+          </div>
+        </div>
+
+        <div className="form-grid">
+          <input
+            value={newSetTitle}
+            onChange={(event) => setNewSetTitle(event.target.value)}
+            placeholder="Новый пул, например «Утренний»"
+            className="text-input"
+          />
+          <button
+            type="button"
+            className="primary-button"
+            disabled={setBusy || !newSetTitle.trim()}
+            onClick={() => {
+              void props.onCreatePracticeSet(newSetTitle.trim()).finally(() => setNewSetTitle(""));
+            }}
+          >
+            {setBusy ? "Создаю..." : "Создать"}
+          </button>
+        </div>
+
+        {sets.length === 0 ? (
+          <p className="plan-empty">
+            Пул — это набор практик («утренний пул», «вечерний пул»). Создайте пул, добавьте в него
+            практики и добавляйте весь пул в план одним нажатием.
+          </p>
+        ) : (
+          <div className="row-list">
+            {sets.map((set) => {
+              const inPlan = set.items.length > 0
+                && set.items.every((item) => plannedIds.includes(item.practiceId));
+
+              return (
+                <div key={set.id} className="row-item">
+                  <div>
+                    <strong>{set.title}</strong>
+                    <p>
+                      {set.items.length === 0
+                        ? "пустой набор"
+                        : set.items
+                            .map((item) => props.practiceMap.get(item.practiceId)?.title ?? "Практика")
+                            .join(" · ")}
+                    </p>
+                  </div>
+                  <div className="row-item-actions">
+                    <button
+                      type="button"
+                      className={inPlan ? "chip chip-active" : "chip"}
+                      disabled={scheduleBusy || set.items.length === 0}
+                      aria-pressed={inPlan}
+                      title={inPlan ? "Убрать пул из плана" : "Добавить весь пул в план"}
+                      onClick={() => toggleSetInPlan(set.id)}
+                    >
+                      {inPlan ? "В плане" : "В план"}
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-danger-button"
+                      disabled={props.busy === `set-delete:${set.id}`}
+                      aria-label={`Удалить пул ${set.title}`}
+                      title="Удалить пул"
+                      onClick={() => {
+                        if (window.confirm(`Удалить пул «${set.title}»? Сами практики останутся.`)) {
+                          void props.onDeletePracticeSet(set.id);
+                        }
+                      }}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+            {sets.flatMap((set) => {
+              const itemRows = set.items.map((item) => (
+                <div key={`${set.id}-${item.id}`} className="row-item">
+                  <div>
+                    <strong>{props.practiceMap.get(item.practiceId)?.title ?? "Практика"}</strong>
+                    <p>внутри «{set.title}»</p>
+                  </div>
+                  <div className="row-item-actions">
+                    <button
+                      type="button"
+                      className="chip"
+                      disabled={props.busy === `set-item:${set.id}`}
+                      aria-label={`Убрать практику из пула ${set.title}`}
+                      onClick={() => void props.onRemovePracticeSetItem(set.id, item.id)}
+                    >
+                      Убрать
+                    </button>
+                  </div>
+                </div>
+              ));
+
+              const available = props.dashboard.practices.filter(
+                (practice) => !set.items.some((item) => item.practiceId === practice.id),
+              );
+              const choice = setChoice[set.id] ?? available[0]?.id ?? "";
+              return [
+                ...itemRows,
+                <div key={`${set.id}-add`} className="row-item">
+                  <div>
+                    <strong>Добавить в «{set.title}»</strong>
+                  </div>
+                  <div className="row-item-actions">
+                    {available.length > 0 ? (
+                      <>
+                        <select
+                          value={choice}
+                          onChange={(event) =>
+                            setSetChoice((prev) => ({ ...prev, [set.id]: event.target.value }))}
+                          className="text-input"
+                          aria-label={`Практика для пула ${set.title}`}
+                        >
+                          {available.map((practice) => (
+                            <option key={practice.id} value={practice.id}>
+                              {practice.title}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="chip"
+                          disabled={props.busy === `set-item:${set.id}`}
+                          onClick={() => void props.onAddPracticeSetItem(set.id, choice)}
+                        >
+                          {props.busy === `set-item:${set.id}` ? "Сохраняю..." : "Добавить"}
+                        </button>
+                      </>
+                    ) : (
+                      <span className="tag">Все практики уже в наборе</span>
+                    )}
+                  </div>
+                </div>,
+              ];
+            })}
+          </div>
+        )}
+      </article>
     </section>
+  );
+}
+
+/**
+ * Длительность для автоотчёта: показываем фактическую, только если она
+ * содержательная (≥ 60 сек) — обычный прогон таймера до конца пишет ~0,
+ * потому что actual_duration_seconds растёт лишь от кнопки «+мин».
+ */
+function reportDurationLabel(item: ScheduledPracticeDto): string {
+  const actualMinutes = Math.round((item.completion?.actualDurationSeconds ?? 0) / 60);
+  const minutes = actualMinutes >= 1 ? actualMinutes : item.plannedDurationMinutes;
+  if (minutes < 60) return `${minutes} мин`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0 ? `${hours} ч` : `${hours} ч ${rest} мин`;
+}
+
+function formatMinutes(minutes: number): string {
+  if (minutes < 60) return `${minutes} мин`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0 ? `${hours} ч` : `${hours} ч ${rest} мин`;
+}
+
+const REPORT_STATUS_ICONS: Record<string, string> = {
+  completed: "✅",
+  skipped: "⏭️",
+};
+
+/** Автоотчёт дня: что сделано, что пропущено, сколько времени ушло. */
+function DayReportPanel(props: {
+  scheduledItems: ScheduledPracticeDto[];
+  practiceMap: Map<string, PracticeDto>;
+}) {
+  const items = [...props.scheduledItems].sort((a, b) => a.order - b.order);
+  const completed = items.filter((item) => item.status === "completed");
+  const skipped = items.filter((item) => item.status === "skipped");
+  const planned = items.filter((item) => item.status !== "completed" && item.status !== "skipped");
+  const doneMinutes = completed.reduce((sum, item) => {
+    const actualMinutes = Math.round((item.completion?.actualDurationSeconds ?? 0) / 60);
+    return sum + (actualMinutes >= 1 ? actualMinutes : item.plannedDurationMinutes);
+  }, 0);
+
+  return (
+    <article className="panel">
+      <div className="panel-head">
+        <div>
+          <span className="eyebrow">Автоотчёт</span>
+          <h2>Практика за день</h2>
+        </div>
+        {items.length > 0 ? (
+          <span className="tag">
+            {completed.length} из {items.length} · {formatMinutes(doneMinutes)}
+          </span>
+        ) : null}
+      </div>
+
+      {items.length === 0 ? (
+        <p className="plan-empty">
+          План на сегодня пуст. Отметь практики во вкладке «Практики» — отчёт появится здесь сам.
+        </p>
+      ) : (
+        <div className="row-list">
+          {items.map((item) => {
+            const practice = props.practiceMap.get(item.practiceId);
+            const icon = REPORT_STATUS_ICONS[item.status] ?? "⬜️";
+            const time = item.plannedStartTime ? `${item.plannedStartTime} · ` : "";
+            const detail =
+              item.status === "completed"
+                ? reportDurationLabel(item)
+                : item.status === "skipped"
+                  ? "пропущена"
+                  : `запланировано ${item.plannedDurationMinutes} мин`;
+
+            return (
+              <div key={item.id} className="row-item">
+                <div>
+                  <strong>
+                    {icon} {practice?.title ?? "Практика"}
+                  </strong>
+                  <p>
+                    {time}
+                    {detail}
+                  </p>
+                </div>
+                <span className={statusTagClass(item.status)}>
+                  {STATUS_LABELS[item.status] ?? item.status}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {items.length > 0 && (skipped.length > 0 || planned.length > 0) ? (
+        <p className="plan-empty">
+          {skipped.length > 0 ? `Пропущено: ${skipped.length}. ` : ""}
+          {planned.length > 0 ? `Ждёт: ${planned.length}. ` : ""}
+          Заверши практики на вкладке «Сегодня» — записи появятся здесь сами.
+        </p>
+      ) : null}
+    </article>
   );
 }
 
@@ -1121,6 +1497,7 @@ function DiaryScreen(props: {
 
   return (
     <section className="stack">
+      <DayReportPanel scheduledItems={props.scheduledItems} practiceMap={props.practiceMap} />
       <article className="panel">
         <div className="panel-head">
           <div>

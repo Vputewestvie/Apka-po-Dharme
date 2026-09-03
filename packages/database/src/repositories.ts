@@ -1,4 +1,4 @@
-import type { DiaryEntry, MaterialLink, Practice, PracticeSession, Schedule, SessionStatus, Statistics } from "../../domain/src";
+import type { DiaryEntry, MaterialLink, Practice, PracticeSession, PracticeSet, Schedule, SessionStatus, Statistics } from "../../domain/src";
 import type { DiaryEntryRow, MaterialLinkRow, NotificationJobRow, PracticeCompletionRow, ScheduleRow, UserRow, UserSettingsRow } from "./rows";
 
 export interface UserRepository {
@@ -17,6 +17,14 @@ export interface PracticeRepository {
   getById(id: string): Promise<Practice | null>;
   upsert(practice: Practice): Promise<void>;
   /** Удаляет практику по идентификатору. Связанные записи чистит каскад на уровне БД. */
+  delete(id: string): Promise<void>;
+}
+
+export interface PracticeSetRepository {
+  listByUserId(userId: string): Promise<PracticeSet[]>;
+  getById(id: string): Promise<PracticeSet | null>;
+  upsert(set: PracticeSet): Promise<void>;
+  /** Удаляет набор целиком; пункты плана теряют set id (ON DELETE SET NULL). */
   delete(id: string): Promise<void>;
 }
 

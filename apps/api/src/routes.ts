@@ -20,6 +20,10 @@ import {
   removeScheduledPracticeSchema,
   repeatYesterdaySchema,
   replacePracticesSchema,
+  addPracticeSetItemSchema,
+  createPracticeSetSchema,
+  deletePracticeSetSchema,
+  removePracticeSetItemSchema,
   scheduleAiTextSchema,
   scheduleAiVoiceSchema,
   scheduleNotificationSchema,
@@ -160,6 +164,48 @@ const routeDefinitions: RouteDefinition[] = [
       const userId = requiredUserId(request);
       const { practiceId } = validateWith(practiceIdSchema, request.body);
       return ok(toJson(await container.practiceLibraryService.delete(practiceId, userId)));
+    },
+  },
+
+  // --- Practice sets (пулы-наборы) ---
+  {
+    method: "GET",
+    pathname: "/practice-sets",
+    handler: async (request, container) => {
+      const userId = requiredUserId(request);
+      return ok(toJson(await container.practiceSetService.list(userId)));
+    },
+  },
+  {
+    method: "POST",
+    pathname: "/practice-sets",
+    handler: async (request, container) => {
+      const body = validateOwned(createPracticeSetSchema, request);
+      return ok(toJson(await container.practiceSetService.create(body)));
+    },
+  },
+  {
+    method: "POST",
+    pathname: "/practice-sets/items",
+    handler: async (request, container) => {
+      const body = validateOwned(addPracticeSetItemSchema, request);
+      return ok(toJson(await container.practiceSetService.addItem(body)));
+    },
+  },
+  {
+    method: "DELETE",
+    pathname: "/practice-sets/item",
+    handler: async (request, container) => {
+      const body = validateOwned(removePracticeSetItemSchema, request);
+      return ok(toJson(await container.practiceSetService.removeItem(body)));
+    },
+  },
+  {
+    method: "DELETE",
+    pathname: "/practice-sets",
+    handler: async (request, container) => {
+      const body = validateOwned(deletePracticeSetSchema, request);
+      return ok(toJson(await container.practiceSetService.deleteSet(body)));
     },
   },
 

@@ -1,6 +1,19 @@
 import type { CompletionStatus, ID, ISODate, ISODateTime, ScheduleSource, SessionStatus } from "./types";
 
+/** Снимок факта выполнения пункта плана — читается из practice_completions. */
+export type CompletionInfo = {
+  result: CompletionStatus;
+  actualDurationSeconds: number;
+  completedAt: ISODateTime;
+};
+
 export class ScheduledPractice {
+  /**
+   * Заполняется только при чтении из базы (репозиторий подтягивает
+   * practice_completions). При создании плана остаётся null.
+   */
+  public completion: CompletionInfo | null = null;
+
   constructor(
     public readonly id: ID,
     public readonly practiceId: ID,
@@ -9,6 +22,8 @@ export class ScheduledPractice {
     public plannedDurationMinutes: number,
     public order: number,
     public status: SessionStatus = "planned",
+    /** Набор (пул), из которого пункт попал в план; null — добавлен отдельно. */
+    public readonly practiceSetId: ID | null = null,
   ) {
     if (plannedDurationMinutes <= 0) throw new Error("Scheduled practice duration must be positive");
   }

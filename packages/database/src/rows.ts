@@ -61,8 +61,25 @@ export type ScheduledPracticeRow = {
   sort_order: number;
   status: "planned" | "running" | "paused" | "completed" | "skipped" | "moved";
   moved_from_id: string | null;
+  /** Колонка появилась позже init-схемы; в старых базах её нет. */
+  practice_set_id?: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type PracticeSetRow = {
+  id: string;
+  user_id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type PracticeSetItemRow = {
+  id: string;
+  set_id: string;
+  practice_id: string;
+  sort_order: number;
 };
 
 export type PracticeCompletionRow = {

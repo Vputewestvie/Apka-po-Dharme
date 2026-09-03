@@ -1428,7 +1428,9 @@ a {
   position: fixed;
   right: max(16px, calc((100% - 480px) / 2 + 16px));
   bottom: calc(84px + env(safe-area-inset-bottom));
-  z-index: 12;
+  /* Выше дыхательного оверлея (.breath-overlay): музыка должна быть доступна
+     и во время пранаямы. */
+  z-index: 40;
   display: grid;
   justify-items: end;
   gap: 10px;
@@ -1656,4 +1658,391 @@ a {
 .tag-skipped {
   background: var(--warning-soft);
   color: var(--warning);
+}
+
+/* ============================================
+   Пранаяма — иммерсивный дыхательный экран
+   («свет в тёмной воде»)
+   ============================================ */
+
+/* Выбор паттерна: карточки в общей стилистике, но с формулой фаз. */
+.pattern-grid {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pattern-card {
+  display: grid;
+  gap: 4px;
+  padding: 14px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.pattern-card:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+
+.pattern-card.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.pattern-card:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pattern-card strong {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.pattern-formula {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 0.04em;
+}
+
+.pattern-note {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* Привязка к практикам дня */
+.breath-link {
+  margin-top: 16px;
+  display: grid;
+  gap: 8px;
+}
+
+.breath-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.breath-start {
+  margin-top: 16px;
+}
+
+/* Степперы конструктора */
+.breath-steppers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.breath-stepper {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.breath-stepper > span {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.breath-stepper-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.breath-stepper-controls strong {
+  min-width: 2ch;
+  text-align: center;
+  font-size: 18px;
+  color: var(--text);
+}
+
+/* --- Сессия: полноэкранная тёмная сцена --- */
+
+.breath-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 20px 16px calc(24px + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(circle at 50% 38%, rgba(93, 99, 190, 0.16), transparent 55%),
+    radial-gradient(circle at 85% 90%, rgba(45, 125, 90, 0.1), transparent 45%),
+    linear-gradient(180deg, #0a0f1e 0%, #101628 55%, #0a0f1e 100%);
+  animation: overlay-enter var(--duration-normal) var(--ease-out);
+}
+
+.breath-session {
+  width: min(100%, 420px);
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+}
+
+.breath-session--done {
+  padding: 28px 22px;
+  background: var(--surface-strong);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  text-align: center;
+}
+
+.breath-session--done h2 {
+  margin: 0;
+  font-size: 20px;
+  color: var(--text);
+}
+
+.breath-session--done .eyebrow {
+  color: var(--muted);
+}
+
+.breath-done-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.breath-done-metric {
+  display: grid;
+  gap: 2px;
+  padding: 14px;
+  background: var(--accent-soft);
+  border-radius: var(--radius-md);
+}
+
+.breath-done-metric strong {
+  font-size: 26px;
+  color: var(--accent);
+}
+
+.breath-done-metric span {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.breath-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.breath-top > div {
+  display: grid;
+  gap: 2px;
+}
+
+.breath-top .eyebrow {
+  color: rgba(214, 220, 248, 0.72);
+}
+
+.breath-formula {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: rgba(214, 220, 248, 0.55);
+}
+
+.breath-top .chip {
+  background: rgba(214, 220, 248, 0.08);
+  border-color: rgba(214, 220, 248, 0.22);
+  color: rgba(235, 238, 255, 0.85);
+}
+
+.breath-top .chip-active {
+  background: rgba(124, 127, 242, 0.3);
+  border-color: rgba(124, 127, 242, 0.6);
+}
+
+.breath-meta {
+  display: flex;
+  gap: 18px;
+  font-size: 13px;
+  color: rgba(214, 220, 248, 0.6);
+}
+
+/* Сцена: орб + гало + кольца */
+
+.breath-stage {
+  position: relative;
+  width: min(72vw, 290px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+
+.breath-halo {
+  position: absolute;
+  inset: -12%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(124, 127, 242, 0.22), transparent 65%);
+  opacity: 0.6;
+  transition: opacity 1200ms ease;
+}
+
+.breath-stage--hold .breath-halo,
+.breath-stage--rest .breath-halo {
+  animation: breath-glow 2400ms ease-in-out infinite;
+}
+
+@keyframes breath-glow {
+  0%, 100% { opacity: 0.45; transform: scale(0.96); }
+  50% { opacity: 0.95; transform: scale(1.06); }
+}
+
+.breath-orb {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 38% 32%, rgba(255, 255, 255, 0.28), transparent 42%),
+    radial-gradient(circle at 50% 55%, rgba(124, 127, 242, 0.85), rgba(91, 95, 151, 0.55) 70%);
+  box-shadow:
+    0 0 60px rgba(124, 127, 242, 0.35),
+    inset 0 0 44px rgba(255, 255, 255, 0.14);
+  will-change: transform;
+}
+
+/* Кольцо-прогресс фазы по окружности орба */
+.breath-progress {
+  position: absolute;
+  inset: -9px;
+  width: calc(100% + 18px);
+  height: calc(100% + 18px);
+  transform: rotate(-90deg);
+}
+
+.breath-progress circle {
+  fill: none;
+  stroke: rgba(214, 220, 248, 0.85);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+}
+
+/* Расходящиеся кольца на вдохе (как у Breathwrk) */
+.breath-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(124, 127, 242, 0.55);
+  pointer-events: none;
+  animation: breath-ring-out var(--breath-ring-dur, 4000ms) cubic-bezier(0.3, 0, 0.5, 1) forwards;
+}
+
+.breath-ring--2 {
+  animation-delay: 350ms;
+}
+
+@keyframes breath-ring-out {
+  from { transform: scale(0.9); opacity: 0.6; }
+  to { transform: scale(1.75); opacity: 0; }
+}
+
+.breath-readout {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.breath-phase {
+  font-size: 13px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(235, 238, 255, 0.75);
+}
+
+.breath-count {
+  font-size: 44px;
+  font-weight: 200;
+  line-height: 1;
+  color: #eef0ff;
+  font-variant-numeric: tabular-nums;
+}
+
+.breath-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  padding-bottom: 64px; /* не пересекаемся с FAB музыки */
+}
+
+/* Завершить — во всю ширину под «Пауза | Музыка». */
+.breath-actions .primary-button {
+  grid-column: 1 / -1;
+}
+
+.breath-actions .primary-button,
+.breath-actions .secondary-button {
+  background: rgba(214, 220, 248, 0.1);
+  border-color: rgba(214, 220, 248, 0.25);
+  color: rgba(235, 238, 255, 0.9);
+}
+
+.breath-actions .primary-button {
+  background: rgba(124, 127, 242, 0.42);
+  border-color: rgba(124, 127, 242, 0.65);
+}
+
+.breath-actions .primary-button:hover,
+.breath-actions .secondary-button:hover {
+  background: rgba(124, 127, 242, 0.3);
+}
+
+/* Длительность колец на вдохе = длительности фазы вдоха задаётся инлайном
+   через --breath-ring-dur из компонента. */
+.breath-stage--inhale .breath-ring {
+  --breath-ring-dur: var(--breath-inhale-ms, 4000ms);
+}
+
+/* Уважение к reduced motion: вместо масштаба — мягкая пульсация свечения. */
+@media (prefers-reduced-motion: reduce) {
+  .breath-orb {
+    transition: none !important;
+  }
+
+  .breath-ring {
+    display: none;
+  }
+
+  .breath-stage--hold .breath-halo,
+  .breath-stage--rest .breath-halo,
+  .breath-halo {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+
+/* Переключатели «Звук | Вибра» в шапке дыхательной сессии.
+   Специфичность выше `.breath-top > div`, который строит колонку. */
+.breath-top > .breath-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }

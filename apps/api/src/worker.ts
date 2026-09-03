@@ -53,6 +53,7 @@ function toHeadersLike(headers: Headers): Record<string, string | undefined> {
 function isApiPath(pathname: string): boolean {
   return pathname.startsWith("/health")
     || pathname.startsWith("/practices")
+    || pathname.startsWith("/practice-sets")
     || pathname.startsWith("/materials")
     || pathname.startsWith("/schedule")
     || pathname.startsWith("/timer")

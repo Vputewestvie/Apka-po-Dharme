@@ -4,11 +4,12 @@ import { OpenAiCompatibleProvider } from "../../../packages/ai-adapter/src/opena
 import { FallbackAiProvider } from "../../../packages/ai-adapter/src/fallback-ai-provider";
 import type { AiProvider } from "../../../packages/ai-adapter/src/provider";
 import type { SQLiteClient } from "../../../packages/database/src/client";
-import { applyMigrations, loadInitMigration, openSqliteDatabase, SqliteClientAdapter, SqliteDiaryRepository, SqliteMaterialRepository, SqliteNotificationRepository, SqlitePracticeCompletionRepository, SqlitePracticeRepository, SqliteScheduleRepository, SqliteSettingsRepository, SqliteStatisticsRepository, SqliteTimerRepository, SqliteUserRepository } from "../../../packages/database/src";
+import { applyMigrations, loadInitMigration, openSqliteDatabase, SqliteClientAdapter, SqliteDiaryRepository, SqliteMaterialRepository, SqliteNotificationRepository, SqlitePracticeCompletionRepository, SqlitePracticeRepository, SqlitePracticeSetRepository, SqliteScheduleRepository, SqliteSettingsRepository, SqliteStatisticsRepository, SqliteTimerRepository, SqliteUserRepository } from "../../../packages/database/src";
 import { AiService } from "./modules/ai";
 import { DiaryAiService, DiaryService } from "./modules/diary";
 import { NotificationService } from "./modules/notifications";
 import { PracticeLibraryService } from "./modules/practices";
+import { PracticeSetService } from "./modules/practice-sets";
 import { ScheduleService } from "./modules/schedule";
 import { ScheduleAiService } from "./modules/schedule";
 import { StatisticsService } from "./modules/statistics";
@@ -39,6 +40,32 @@ export async function createApiContainer(
       await client.execute("alter table practices add column source text not null default 'manual'");
     } catch {
       // колонка уже есть — это единственная причина ошибки здесь
+    }
+    // Пулы-наборы (шаг 1b): таблицы плюс ссылка пункта плана на набор.
+    // CREATE TABLE IF NOT EXISTS идемпотентен, alter в try/catch — как выше.
+    await client.execute(
+      `create table if not exists practice_sets (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+    );
+    await client.execute(
+      `create table if not exists practice_set_items (
+        id TEXT PRIMARY KEY,
+        set_id TEXT NOT NULL REFERENCES practice_sets(id) ON DELETE CASCADE,
+        practice_id TEXT NOT NULL REFERENCES practices(id) ON DELETE CASCADE,
+        sort_order INTEGER NOT NULL
+      )`,
+    );
+    try {
+      await client.execute(
+        "alter table scheduled_practices add column practice_set_id text references practice_sets(id) on delete set null",
+      );
+    } catch {
+      // колонка уже есть
     }
     // Дневник переживает удаление практики: старые локальные базы имели
     // каскадное удаление journal_entries вместе с практикой — пересоздаём.
@@ -81,6 +108,7 @@ export async function createApiContainer(
   }
 
   const practiceRepository = new SqlitePracticeRepository(client);
+  const practiceSetRepository = new SqlitePracticeSetRepository(client);
   const materialRepository = new SqliteMaterialRepository(client);
   const diaryRepository = new SqliteDiaryRepository(client);
   const notificationRepository = new SqliteNotificationRepository(client);
@@ -132,6 +160,8 @@ export async function createApiContainer(
     practiceRepository,
     diaryRepository,
     practiceLibraryService: new PracticeLibraryService(practiceRepository, materialRepository),
+    practiceSetService: new PracticeSetService(practiceSetRepository, practiceRepository),
+    practiceSetRepository,
     scheduleService,
     scheduleAiService: new ScheduleAiService(aiService, scheduleService, practiceRepository),
     timerService: new TimerService(timerRepository, completionRepository, practiceRepository, scheduleRepository),

@@ -3,6 +3,8 @@ export type SchedulePracticeInput = {
   plannedStartTime: string | null;
   plannedDurationMinutes: number;
   order: number;
+  /** Набор (пул), из которого практика попала в план; null/undefined — отдельно. */
+  practiceSetId?: string | null;
 };
 
 export type CreateScheduleInput = {

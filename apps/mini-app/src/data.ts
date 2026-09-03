@@ -57,6 +57,7 @@ export const fallbackDashboardData: DashboardData = {
       archived: false,
     },
   ],
+  practiceSets: [],
   schedule: {
     id: "schedule-1",
     userId: "demo-user",
@@ -72,6 +73,11 @@ export const fallbackDashboardData: DashboardData = {
         plannedDurationMinutes: 45,
         order: 0,
         status: "completed",
+        completion: {
+          result: "completed",
+          actualDurationSeconds: 0,
+          completedAt: "2026-07-11T08:25:00.000Z",
+        },
       },
       {
         id: "scheduled-2",
@@ -81,6 +87,7 @@ export const fallbackDashboardData: DashboardData = {
         plannedDurationMinutes: 20,
         order: 1,
         status: "planned",
+        completion: null,
       },
       {
         id: "scheduled-3",
@@ -90,6 +97,7 @@ export const fallbackDashboardData: DashboardData = {
         plannedDurationMinutes: 25,
         order: 2,
         status: "planned",
+        completion: null,
       },
     ],
   },

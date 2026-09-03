@@ -3,6 +3,7 @@ import type {
   DashboardData,
   DiaryEntryDto,
   PracticeDto,
+  PracticeSetDto,
   ScheduleDto,
   StatisticsDto,
 } from "./types";
@@ -117,8 +118,9 @@ export async function loadDashboardData(
   date = todayIso(),
 ): Promise<DashboardData> {
   try {
-    const [practices, schedule, diary, statistics] = await Promise.all([
+    const [practices, practiceSets, schedule, diary, statistics] = await Promise.all([
       request<PracticeDto[]>(`/practices?userId=${encodeURIComponent(userId)}`),
+      request<PracticeSetDto[]>("/practice-sets"),
       request<ScheduleDto>(
         `/schedule?userId=${encodeURIComponent(userId)}&date=${encodeURIComponent(date)}`,
       ),
@@ -133,6 +135,7 @@ export async function loadDashboardData(
       date,
       source: "api",
       practices,
+      practiceSets,
       schedule,
       diary,
       statistics,
@@ -200,8 +203,7 @@ export function deletePractice(input: { userId: string; practiceId: string }) {
 /**
  * Генерация расписания дня через AI: пользователь описывает желаемый день
  * текстом, сервер разбирает описание и создаёт план из практик библиотеки.
- */
-export function generateAiSchedule(input: {
+ */export function generateAiSchedule(input: {
   userId: string;
   text: string;
   practiceNameToId: Record<string, string>;
@@ -231,6 +233,8 @@ export function saveSchedule(input: {
   practiceIds: string[];
   practices: PracticeDto[];
   hasExistingSchedule: boolean;
+  /** practiceId →setId: пункт плана помнит, из какого набора он добавлен. */
+  practiceSetByPracticeId?: Record<string, string | null>;
 }) {
   const schedulePractices = input.practiceIds
     .map((practiceId, order) => {
@@ -242,6 +246,7 @@ export function saveSchedule(input: {
         plannedStartTime: null,
         plannedDurationMinutes: practice.defaultDurationMinutes,
         order,
+        practiceSetId: input.practiceSetByPracticeId?.[practiceId] ?? null,
       };
     })
     .filter((item): item is NonNullable<typeof item> => item !== null);
@@ -270,6 +275,24 @@ export function repeatYesterday(input: {
   previousDate: string;
 }) {
   return write<ScheduleDto>("/schedule/repeat-yesterday", "POST", input);
+}
+
+// --- Пулы-наборы: наборы практик, добавляемые в план одним действием ---
+
+export function createPracticeSet(input: { userId: string; title: string }) {
+  return write<PracticeSetDto>("/practice-sets", "POST", input);
+}
+
+export function addPracticeSetItem(input: { userId: string; setId: string; practiceId: string }) {
+  return write<PracticeSetDto>("/practice-sets/items", "POST", input);
+}
+
+export function removePracticeSetItem(input: { userId: string; setId: string; itemId: string }) {
+  return write<{ ok: boolean }>("/practice-sets/item", "DELETE", input);
+}
+
+export function deletePracticeSet(input: { userId: string; setId: string }) {
+  return write<{ deleted: boolean }>("/practice-sets", "DELETE", input);
 }
 
 async function ensureStarted(input: {

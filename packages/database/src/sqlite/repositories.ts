@@ -1,7 +1,8 @@
-import { DiaryEntry, MaterialLink, Practice, PracticeSession, Schedule, ScheduledPractice, Statistics } from "../../../domain/src";
-import type { DiaryRepository, MaterialRepository, NotificationRepository, PracticeCompletionRepository, PracticeRepository, ScheduleRepository, SettingsRepository, StatisticsRepository, TimerRepository, TimerEventType, UserRepository } from "../repositories";
+import { DiaryEntry, MaterialLink, Practice, PracticeSession, PracticeSet, PracticeSetItem, Schedule, ScheduledPractice, Statistics } from "../../../domain/src";
+import type { CompletionStatus } from "../../../domain/src";
+import type { DiaryRepository, MaterialRepository, NotificationRepository, PracticeCompletionRepository, PracticeRepository, PracticeSetRepository, ScheduleRepository, SettingsRepository, StatisticsRepository, TimerRepository, TimerEventType, UserRepository } from "../repositories";
 import type { SQLiteClient } from "../client";
-import type { MaterialLinkRow, NotificationJobRow, PracticeRow, ScheduleRow, ScheduledPracticeRow, StatisticsSnapshotRow, UserRow, UserSettingsRow } from "../rows";
+import type { MaterialLinkRow, NotificationJobRow, PracticeRow, PracticeSetItemRow, PracticeSetRow, ScheduleRow, ScheduledPracticeRow, StatisticsSnapshotRow, UserRow, UserSettingsRow } from "../rows";
 
 function practiceToRow(practice: Practice): PracticeRow {
   return {
@@ -122,6 +123,7 @@ function scheduledPracticeToRow(item: ScheduledPractice, scheduleId: string): Sc
     sort_order: item.order,
     status: item.status,
     moved_from_id: null,
+    practice_set_id: item.practiceSetId,
     created_at: now,
     updated_at: now,
   };
@@ -136,7 +138,23 @@ function scheduledPracticeFromRow(row: ScheduledPracticeRow, plannedDate: string
     row.planned_duration_minutes,
     row.sort_order,
     row.status,
+    row.practice_set_id ?? null,
   );
+}
+
+function practiceSetFromRows(row: PracticeSetRow, items: PracticeSetItemRow[]) {
+  const set = new PracticeSet(
+    row.id,
+    row.user_id,
+    row.title,
+    [],
+    row.created_at,
+    row.updated_at,
+  );
+  for (const item of items) {
+    set.addItem(new PracticeSetItem(item.id, item.set_id, item.practice_id, item.sort_order));
+  }
+  return set;
 }
 
 function practiceSessionToRow(session: PracticeSession) {
@@ -241,6 +259,79 @@ export class SqlitePracticeRepository implements PracticeRepository {
 
   async delete(id: string): Promise<void> {
     await this.client.execute("delete from practices where id = ?", [id]);
+  }
+}
+
+export class SqlitePracticeSetRepository implements PracticeSetRepository {
+  constructor(private readonly client: SQLiteClient) {}
+
+  async listByUserId(userId: string): Promise<PracticeSet[]> {
+    const setsResult = await this.client.query<PracticeSetRow>(
+      "select * from practice_sets where user_id = ? order by created_at asc",
+      [userId],
+    );
+    if (setsResult.rows.length === 0) return [];
+
+    const placeholders = setsResult.rows.map(() => "?").join(", ");
+    const itemsResult = await this.client.query<PracticeSetItemRow>(
+      `select * from practice_set_items where set_id in (${placeholders}) order by sort_order asc`,
+      setsResult.rows.map((row) => row.id),
+    );
+
+    const bySet = new Map<string, PracticeSetItemRow[]>();
+    for (const item of itemsResult.rows) {
+      const list = bySet.get(item.set_id) ?? [];
+      list.push(item);
+      bySet.set(item.set_id, list);
+    }
+
+    return setsResult.rows.map((row) => practiceSetFromRows(row, bySet.get(row.id) ?? []));
+  }
+
+  async getById(id: string): Promise<PracticeSet | null> {
+    const setResult = await this.client.query<PracticeSetRow>(
+      "select * from practice_sets where id = ? limit 1",
+      [id],
+    );
+    const row = setResult.rows[0];
+    if (!row) return null;
+
+    const itemsResult = await this.client.query<PracticeSetItemRow>(
+      "select * from practice_set_items where set_id = ? order by sort_order asc",
+      [id],
+    );
+    return practiceSetFromRows(row, itemsResult.rows);
+  }
+
+  async upsert(set: PracticeSet): Promise<void> {
+    await this.client.execute(
+      `insert into practice_sets (id, user_id, title, created_at, updated_at)
+       values (?, ?, ?, ?, ?)
+       on conflict(id) do update set
+         title = excluded.title,
+         updated_at = excluded.updated_at`,
+      [set.id, set.userId, set.title, set.createdAt, set.updatedAt],
+    );
+
+    await this.client.execute("delete from practice_set_items where set_id = ?", [set.id]);
+    for (const item of set.items) {
+      await this.client.execute(
+        `insert into practice_set_items (id, set_id, practice_id, sort_order)
+         values (?, ?, ?, ?)`,
+        [item.id, item.setId, item.practiceId, item.sortOrder],
+      );
+    }
+  }
+
+  async delete(id: string): Promise<void> {
+    // Сначала обнуляем ссылки у пунктов плана: ON DELETE SET NULL не сработает,
+    // потому что foreign keys включены только в D1, локальный SQLite их не
+    // проверяет — в плане остались бы висячие set id.
+    await this.client.execute(
+      "update scheduled_practices set practice_set_id = null, updated_at = ? where practice_set_id = ?",
+      [new Date().toISOString(), id],
+    );
+    await this.client.execute("delete from practice_sets where id = ?", [id]);
   }
 }
 
@@ -463,10 +554,41 @@ export class SqliteScheduleRepository implements ScheduleRepository {
       "select * from scheduled_practices where schedule_id = ? order by sort_order asc",
       [scheduleRow.id],
     );
-    return scheduleFromRow(
-      scheduleRow,
-      itemsResult.rows.map((item) => scheduledPracticeFromRow(item, scheduleRow.date)),
+    const items = itemsResult.rows.map((item) => scheduledPracticeFromRow(item, scheduleRow.date));
+    await this.attachCompletions(items);
+    return scheduleFromRow(scheduleRow, items);
+  }
+
+  /**
+   * Дописывает каждому пункту плана факт выполнения (результат, длительность,
+   * момент завершения) из practice_completions — это сырьё для дневника
+   * практики и статистики. Поле опциональное: у «Запланировано» его нет.
+   */
+  private async attachCompletions(items: ScheduledPractice[]): Promise<void> {
+    if (items.length === 0) return;
+    const placeholders = items.map(() => "?").join(", ");
+    const rows = await this.client.query<{
+      scheduled_practice_id: string;
+      result: string;
+      actual_duration_seconds: number;
+      completed_at: string;
+    }>(
+      `select scheduled_practice_id, result, actual_duration_seconds, completed_at
+       from practice_completions
+       where scheduled_practice_id in (${placeholders})`,
+      items.map((item) => item.id),
     );
+
+    const byItem = new Map(rows.rows.map((row) => [row.scheduled_practice_id, row]));
+    for (const item of items) {
+      const completion = byItem.get(item.id);
+      if (!completion) continue;
+      item.completion = {
+        result: completion.result as CompletionStatus,
+        actualDurationSeconds: Number(completion.actual_duration_seconds ?? 0),
+        completedAt: completion.completed_at,
+      };
+    }
   }
 
   async upsert(schedule: Schedule): Promise<void> {
@@ -482,28 +604,75 @@ export class SqliteScheduleRepository implements ScheduleRepository {
       [row.id, row.user_id, row.date, row.title, row.created_by, row.created_at, row.updated_at],
     );
 
-    await this.client.execute("delete from scheduled_practices where schedule_id = ?", [schedule.id]);
+    // Дифф-обновление вместо «удалить всё и вставить заново»: удаление пункта
+    // каскадом стирает practice_completions и timer_sessions, поэтому практику,
+    // оставшуюся в плане, обновляем на месте, удаляем только реально убранные.
+    const existingResult = await this.client.query<{ id: string }>(
+      "select id from scheduled_practices where schedule_id = ?",
+      [schedule.id],
+    );
+    const existingIds = new Set(existingResult.rows.map((item) => item.id));
+    const keepIds = new Set<string>();
+
     for (const item of schedule.items) {
       const itemRow = scheduledPracticeToRow(item, schedule.id);
-      await this.client.execute(
-        `insert into scheduled_practices (
-          id, schedule_id, practice_id, planned_start_time, planned_duration_minutes, sort_order,
-          status, moved_from_id, created_at, updated_at
-        ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          itemRow.id,
-          itemRow.schedule_id,
-          itemRow.practice_id,
-          itemRow.planned_start_time,
-          itemRow.planned_duration_minutes,
-          itemRow.sort_order,
-          itemRow.status,
-          itemRow.moved_from_id,
-          itemRow.created_at,
-          itemRow.updated_at,
-        ],
-      );
+      keepIds.add(itemRow.id);
+
+      if (existingIds.has(itemRow.id)) {
+        await this.client.execute(
+          `update scheduled_practices set
+             practice_id = ?,
+             planned_start_time = ?,
+             planned_duration_minutes = ?,
+             sort_order = ?,
+             status = ?,
+             practice_set_id = ?,
+             updated_at = ?
+           where id = ?`,
+          [
+            itemRow.practice_id,
+            itemRow.planned_start_time,
+            itemRow.planned_duration_minutes,
+            itemRow.sort_order,
+            itemRow.status,
+            itemRow.practice_set_id ?? null,
+            itemRow.updated_at,
+            itemRow.id,
+          ],
+        );
+      } else {
+        await this.client.execute(
+          `insert into scheduled_practices (
+            id, schedule_id, practice_id, planned_start_time, planned_duration_minutes, sort_order,
+            status, moved_from_id, practice_set_id, created_at, updated_at
+          ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            itemRow.id,
+            itemRow.schedule_id,
+            itemRow.practice_id,
+            itemRow.planned_start_time,
+            itemRow.planned_duration_minutes,
+            itemRow.sort_order,
+            itemRow.status,
+            itemRow.moved_from_id,
+            itemRow.practice_set_id ?? null,
+            itemRow.created_at,
+            itemRow.updated_at,
+          ],
+        );
+      }
     }
+
+    if (keepIds.size === 0) {
+      await this.client.execute("delete from scheduled_practices where schedule_id = ?", [schedule.id]);
+      return;
+    }
+
+    const placeholders = [...keepIds].map(() => "?").join(", ");
+    await this.client.execute(
+      `delete from scheduled_practices where schedule_id = ? and id not in (${placeholders})`,
+      [schedule.id, ...keepIds],
+    );
   }
 
   async updateItemStatus(itemId: string, status: ScheduledPractice["status"]): Promise<void> {

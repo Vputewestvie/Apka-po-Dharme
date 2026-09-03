@@ -3,15 +3,26 @@ import type { PracticeRepository, ScheduleRepository } from "../../../../../pack
 import { createId } from "../../id";
 import type { ChangeScheduledPracticeTimeInput, CreateScheduleInput, RemoveScheduledPracticeInput, RepeatYesterdayInput, SchedulePracticeInput } from "./dto";
 
-function toScheduledPractice(date: string, input: SchedulePracticeInput) {
+/**
+ * Создаёт пункт плана из входа API. Если `previous` задан (та же практика уже
+ * была в плане), пункт наследует её id, статус, время и набор: замена состава
+ * плана не должна менять идентификаторы — иначе у работающего таймера
+ * «отрывается» сессия, а practice_completions теряют ссылку на пункт.
+ */
+function toScheduledPractice(date: string, input: SchedulePracticeInput, previous?: ScheduledPractice) {
+  // practiceSetId не передан (AI-планы, «Повторить вчера») — сохраняем прежний.
+  const practiceSetId = input.practiceSetId !== undefined
+    ? input.practiceSetId ?? null
+    : previous?.practiceSetId ?? null;
   return new ScheduledPractice(
-    createId(),
+    previous?.id ?? createId(),
     input.practiceId,
     date,
-    input.plannedStartTime,
+    input.plannedStartTime ?? previous?.plannedStartTime ?? null,
     input.plannedDurationMinutes,
     input.order,
-    "planned",
+    previous?.status ?? "planned",
+    practiceSetId,
   );
 }
 
@@ -66,6 +77,7 @@ export class ScheduleService {
           item.plannedDurationMinutes,
           item.order,
           "planned",
+          item.practiceSetId,
         ),
       );
     }
@@ -79,11 +91,20 @@ export class ScheduleService {
     if (!schedule) throw new Error("Schedule not found");
 
     schedule.title = title;
+    // Практики, остающиеся в плане, наследуют прежние пункты: id (сессии
+    // таймера и завершения привязаны к нему), статус, время и набор.
+    const previousByPracticeId = new Map<string, ScheduledPractice>();
+    for (const item of schedule.items) {
+      if (!previousByPracticeId.has(item.practiceId)) {
+        previousByPracticeId.set(item.practiceId, item);
+      }
+    }
+
     schedule.items.length = 0;
     for (const item of practices.sort((a, b) => a.order - b.order)) {
       const practice = await this.practiceRepository.getById(item.practiceId);
       if (!practice) throw new Error("Practice not found");
-      schedule.addPractice(toScheduledPractice(date, item));
+      schedule.addPractice(toScheduledPractice(date, item, previousByPracticeId.get(item.practiceId)));
     }
 
     await this.scheduleRepository.upsert(schedule);

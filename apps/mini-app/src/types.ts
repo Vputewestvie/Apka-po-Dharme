@@ -1,5 +1,6 @@
 export type MiniAppScreen =
   | "today"
+  | "pranayama"
   | "library"
   | "diary"
   | "statistics";
@@ -32,6 +33,26 @@ export type ScheduledPracticeDto = {
   plannedDurationMinutes: number;
   order: number;
   status: string;
+  /** Набор (пул), из которого практика попала в план; null — добавлена отдельно. */
+  practiceSetId?: string | null;
+  /** Факт выполнения из practice_completions; null — практика ещё не завершена. */
+  completion?: {
+    result: string;
+    actualDurationSeconds: number;
+    completedAt: string;
+  } | null;
+};
+
+/** Пул («утренний пул») — набор практик, добавляемых в план одним действием. */
+export type PracticeSetItemDto = {
+  id: string;
+  practiceId: string;
+};
+
+export type PracticeSetDto = {
+  id: string;
+  title: string;
+  items: PracticeSetItemDto[];
 };
 
 export type ScheduleDto = {
@@ -76,6 +97,7 @@ export type DashboardData = {
   date: string;
   source: "api" | "fallback";
   practices: PracticeDto[];
+  practiceSets: PracticeSetDto[];
   schedule: ScheduleDto;
   diary: DiaryEntryDto[];
   statistics: StatisticsDto;

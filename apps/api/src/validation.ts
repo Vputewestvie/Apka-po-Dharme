@@ -95,6 +95,29 @@ export const schedulePracticeSchema = z.object({
   plannedStartTime: z.string().nullable(),
   plannedDurationMinutes: z.number().positive(),
   order: z.number().int().min(0),
+  practiceSetId: z.string().min(1).nullable().optional(),
+});
+
+export const createPracticeSetSchema = z.object({
+  userId: z.string().min(1),
+  title: z.string().min(1).max(300),
+});
+
+export const addPracticeSetItemSchema = z.object({
+  userId: z.string().min(1),
+  setId: z.string().min(1),
+  practiceId: z.string().min(1),
+});
+
+export const removePracticeSetItemSchema = z.object({
+  userId: z.string().min(1),
+  setId: z.string().min(1),
+  itemId: z.string().min(1),
+});
+
+export const deletePracticeSetSchema = z.object({
+  userId: z.string().min(1),
+  setId: z.string().min(1),
 });
 
 export const createScheduleSchema = z.object({
