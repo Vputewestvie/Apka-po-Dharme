@@ -1,6 +1,7 @@
 # Dharma Diary / Дневник духовной практики
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![CI](https://github.com/Vputewestvie/Apka-po-Dharme/actions/workflows/ci.yml/badge.svg)](https://github.com/Vputewestvie/Apka-po-Dharme/actions/workflows/ci.yml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-7.x-3178C6.svg)](https://www.typescriptlang.org/)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1-F38020.svg)](https://workers.cloudflare.com/)
 [![Telegram Mini App](https://img.shields.io/badge/Telegram-Mini%20App-26A5E4.svg)](https://core.telegram.org/bots/webapps)
@@ -117,7 +118,9 @@ npm run clean              # Clean build outputs
 
 ### Contributing
 
-Issues and pull requests are welcome. Please keep secrets out of commits, run `npm run typecheck` before submitting changes, and follow the repository conventions in [`PROJECT.md`](PROJECT.md) and [`RULES.md`](RULES.md).
+Issues and pull requests are welcome. Please read [`CONTRIBUTING.md`](CONTRIBUTING.md), follow [`PROJECT.md`](PROJECT.md) and [`RULES.md`](RULES.md), keep secrets out of commits, and run `npm run typecheck`, `npm run test`, and `npm run build -w @app/mini-app` before submitting changes.
+
+To report a security vulnerability privately, see [`SECURITY.md`](SECURITY.md).
 
 ### License
 
@@ -229,7 +232,9 @@ npm run clean              # Очистка артефактов сборки
 
 ### Участие в разработке
 
-Приветствуются issues и pull requests. Не коммитьте секреты, запускайте `npm run typecheck` перед отправкой изменений и придерживайтесь правил из [`PROJECT.md`](PROJECT.md) и [`RULES.md`](RULES.md).
+Приветствуются issues и pull requests. Ознакомьтесь с [`CONTRIBUTING.md`](CONTRIBUTING.md), правилами из [`PROJECT.md`](PROJECT.md) и [`RULES.md`](RULES.md), не коммитьте секреты и запускайте `npm run typecheck`, `npm run test` и `npm run build -w @app/mini-app` перед отправкой изменений.
+
+Для приватного сообщения об уязвимостях используйте [`SECURITY.md`](SECURITY.md).
 
 ### Лицензия
 

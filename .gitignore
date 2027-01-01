@@ -19,3 +19,6 @@ packages/*/dist
 # Локальные секреты wrangler
 .dev.vars
 .wrangler/
+
+# Локальные скриншоты проверок
+tmp-shots/
