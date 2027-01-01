@@ -1275,9 +1275,10 @@ a {
     padding-right: 24px;
   }
 
+  /* Шапка остаётся одной колонкой на всех экранах: двухколоночная раскладка
+     вдавливала метрики «Сегодня/Готово» в узкую вторую колонку, и текст
+     становился вертикальным. */
   .hero {
-    grid-template-columns: 1.3fr 0.7fr;
-    align-items: end;
     padding: 24px;
   }
 
@@ -1300,10 +1301,6 @@ a {
 @media (min-width: 1024px) {
   .shell {
     max-width: 800px;
-  }
-
-  .hero {
-    grid-template-columns: 1.5fr 0.5fr;
   }
 
   .practice-list {
@@ -1665,53 +1662,334 @@ a {
    («свет в тёмной воде»)
    ============================================ */
 
-/* Выбор паттерна: карточки в общей стилистике, но с формулой фаз. */
-.pattern-grid {
-  margin-top: 14px;
+/* Табы целей (как в Breathwrk: энергия / спокойствие / фокус / сон). */
+.prana-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  scrollbar-width: none;
+}
+
+.prana-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.prana-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out),
+    background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+}
+
+.prana-tab.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Подсказка по времени суток — что дышать сейчас. */
+.prana-recommend {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  text-align: left;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: transform var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.prana-recommend:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+
+.prana-recommend-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+}
+
+.prana-recommend-body {
+  display: grid;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.prana-recommend-body strong {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.prana-recommend-body em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.prana-recommend-arrow {
+  transform: rotate(180deg);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+/* Карточки практик: сочные градиенты, каждый — своя сцена. */
+.prana-grid {
+  margin-top: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 
-.pattern-card {
+.prana-card {
   display: grid;
-  gap: 4px;
-  padding: 14px;
+  gap: 2px;
+  align-content: start;
+  min-height: 124px;
+  padding: 13px;
   text-align: left;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--radius-md);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    filter var(--duration-fast) var(--ease-out);
+}
+
+.prana-card:hover {
+  transform: translateY(-2px);
+  filter: saturate(1.12);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.28);
+}
+
+.prana-card:active {
+  transform: translateY(0);
+}
+
+.prana-card-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-bottom: 7px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
+.prana-card strong {
+  font-size: 14.5px;
+  line-height: 1.25;
+  color: #fff;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.18);
+}
+
+.prana-sanskrit {
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.prana-card .prana-sanskrit {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.prana-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+/* Три точки сложности: 1 — новичок, 3 — продвинутый. */
+.prana-level {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.prana-level i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.32);
+}
+
+.prana-level i.on {
+  background: #fff;
+}
+
+/* Деталь практики: герой-баннер в градиенте практики. */
+/* width/height сбрасываем: базовый .ghost-button — это круглая иконка 40×40. */
+.prana-back {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  height: auto;
+  padding: 8px 14px 8px 8px;
+  border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
   transition: border-color var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out),
-    box-shadow var(--duration-fast) var(--ease-out);
+    color var(--duration-fast) var(--ease-out);
 }
 
-.pattern-card:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-sm);
-}
-
-.pattern-card.is-active {
+.prana-back:hover {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.pattern-card:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.pattern-card strong {
-  font-size: 14px;
-  color: var(--text);
-}
-
-.pattern-formula {
-  font-size: 13px;
-  font-weight: 700;
   color: var(--accent);
-  letter-spacing: 0.04em;
+}
+
+.prana-hero {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 22px 18px;
+  border-radius: var(--radius-lg);
+  color: #fff;
+  box-shadow: var(--shadow-lg);
+}
+
+.prana-hero-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 4px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.prana-hero h2 {
+  margin: 0;
+  font-size: 22px;
+  color: #fff;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.2);
+}
+
+.prana-hero .prana-sanskrit {
+  font-size: 12px;
+}
+
+.prana-formula-chip {
+  display: inline-block;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.prana-hero-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.prana-hero-meta i {
+  opacity: 0.6;
+}
+
+.prana-benefit {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.prana-safety {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.prana-safety svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.prana-how {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding-left: 20px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.prana-how li::marker {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.prana-duration {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* Полоска общего прогресса сессии под шапкой. */
+.breath-progressbar {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(214, 220, 248, 0.14);
+  overflow: hidden;
+}
+
+.breath-progressbar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--orb-a, rgba(124, 127, 242, 0.9)), var(--orb-b, rgba(91, 95, 151, 0.6)));
+  transition: width 1s linear;
 }
 
 .pattern-note {
@@ -1782,9 +2060,11 @@ a {
   display: grid;
   place-items: center;
   padding: 20px 16px calc(24px + env(safe-area-inset-bottom));
+  /* Сцена окрашивается градиентом выбранной практики через
+     --scene-a / --scene-b (инлайн из PranayamaScreen). */
   background:
-    radial-gradient(circle at 50% 38%, rgba(93, 99, 190, 0.16), transparent 55%),
-    radial-gradient(circle at 85% 90%, rgba(45, 125, 90, 0.1), transparent 45%),
+    radial-gradient(circle at 50% 38%, var(--scene-a, rgba(93, 99, 190, 0.16)), transparent 55%),
+    radial-gradient(circle at 85% 90%, var(--scene-b, rgba(45, 125, 90, 0.1)), transparent 45%),
     linear-gradient(180deg, #0a0f1e 0%, #101628 55%, #0a0f1e 100%);
   animation: overlay-enter var(--duration-normal) var(--ease-out);
 }
@@ -1895,7 +2175,7 @@ a {
   position: absolute;
   inset: -12%;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(124, 127, 242, 0.22), transparent 65%);
+  background: radial-gradient(circle, var(--orb-glow, rgba(124, 127, 242, 0.22)), transparent 65%);
   opacity: 0.6;
   transition: opacity 1200ms ease;
 }
@@ -1917,9 +2197,9 @@ a {
   border-radius: 50%;
   background:
     radial-gradient(circle at 38% 32%, rgba(255, 255, 255, 0.28), transparent 42%),
-    radial-gradient(circle at 50% 55%, rgba(124, 127, 242, 0.85), rgba(91, 95, 151, 0.55) 70%);
+    radial-gradient(circle at 50% 55%, var(--orb-a, rgba(124, 127, 242, 0.85)), var(--orb-b, rgba(91, 95, 151, 0.55)) 70%);
   box-shadow:
-    0 0 60px rgba(124, 127, 242, 0.35),
+    0 0 60px var(--orb-glow, rgba(124, 127, 242, 0.35)),
     inset 0 0 44px rgba(255, 255, 255, 0.14);
   will-change: transform;
 }
@@ -1947,7 +2227,7 @@ a {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 1.5px solid rgba(124, 127, 242, 0.55);
+  border: 1.5px solid var(--orb-glow, rgba(124, 127, 242, 0.55));
   pointer-events: none;
   animation: breath-ring-out var(--breath-ring-dur, 4000ms) cubic-bezier(0.3, 0, 0.5, 1) forwards;
 }
@@ -1982,6 +2262,33 @@ a {
   line-height: 1;
   color: #eef0ff;
   font-variant-numeric: tabular-nums;
+}
+
+/* Подсказка фазы: «Вдох левой ноздрёй», «Гуди "мм-м-м"». */
+.breath-cue {
+  max-width: 190px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: rgba(235, 238, 255, 0.66);
+}
+
+.breath-phase--sub {
+  font-size: 10.5px;
+  color: rgba(235, 238, 255, 0.5);
+}
+
+/* Заметка в дневник прямо с экрана итога. */
+.breath-diary {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+.breath-diary .text-area {
+  min-height: 64px;
 }
 
 .breath-actions {

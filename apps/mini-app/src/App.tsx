@@ -33,7 +33,7 @@ import {
   startTimer,
 } from "./api";
 import { SoundBathPlayer } from "./components/SoundBathPlayer";
-import { PranayamaScreen } from "./components/PranayamaScreen";
+import { PranayamaScreen, isBreathingPractice } from "./components/PranayamaScreen";
 import { TimerOverlay } from "./components/TimerOverlay";
 import type {
   DashboardData,
@@ -105,7 +105,7 @@ type ScreenActions = {
   ) => Promise<void>;
   onSkipPractice: (item: ScheduledPracticeDto) => Promise<void>;
   onStartPractice: (item: ScheduledPracticeDto) => Promise<void>;
-  onExitPranayama: () => void;
+  onOpenPranayama: () => void;
   onCreatePracticeSet: (title: string) => Promise<void>;
   onAddPracticeSetItem: (setId: string, practiceId: string) => Promise<void>;
   onRemovePracticeSetItem: (setId: string, itemId: string) => Promise<void>;
@@ -614,7 +614,7 @@ export function App() {
             onSaveSchedule: handleSaveSchedule,
             onSkipPractice: handleSkipPractice,
             onStartPractice: handleStartPractice,
-            onExitPranayama: () => setScreen("today"),
+            onOpenPranayama: () => setScreen("pranayama"),
             onCreatePracticeSet: handleCreatePracticeSet,
             onAddPracticeSetItem: handleAddPracticeSetItem,
             onRemovePracticeSetItem: handleRemovePracticeSetItem,
@@ -695,6 +695,7 @@ function renderScreen(
           onOpenDiary={actions.onOpenDiary}
           onSkipPractice={actions.onSkipPractice}
           onStartPractice={actions.onStartPractice}
+          onOpenPranayama={actions.onOpenPranayama}
           timerBusy={actions.timerBusy}
           activeTimerId={actions.activeTimerId}
           practiceMap={practiceMap}
@@ -722,7 +723,7 @@ function renderScreen(
           scheduledItems={dashboard.schedule?.items ?? []}
           practiceMap={practiceMap}
           onCompletePractice={actions.onCompletePractice}
-          onExit={actions.onExitPranayama}
+          onCreateDiary={actions.onCreateDiary}
         />
       );
     case "diary":
@@ -750,6 +751,7 @@ function TodayScreen(props: {
   onOpenDiary: () => void;
   onSkipPractice: (item: ScheduledPracticeDto) => Promise<void>;
   onStartPractice: (item: ScheduledPracticeDto) => Promise<void>;
+  onOpenPranayama: () => void;
   timerBusy: string | null;
   activeTimerId: string | null;
   practiceMap: Map<string, PracticeDto>;
@@ -837,23 +839,36 @@ function TodayScreen(props: {
                   </div>
                   <div className={item.status === "completed" ? "practice-actions practice-actions-2" : "practice-actions practice-actions-4"}>
                     {item.status !== "completed" ? (
-                      <button
-                        type="button"
-                        className="primary-button"
-                        disabled={
-                          (!!props.activeTimerId && props.activeTimerId !== item.id) ||
-                          props.timerBusy === `start:${item.id}`
-                        }
-                        onClick={() => void props.onStartPractice(item)}
-                      >
-                        {props.activeTimerId === item.id
-                          ? props.timerBusy === `start:${item.id}`
-                            ? "Обновляю..."
-                            : "Таймер"
-                          : props.timerBusy === `start:${item.id}`
-                          ? "Запуск..."
-                          : "Начать"}
-                      </button>
+                      // Дыхательную практику ведёт орб пранаямы, а не секундомер:
+                      // «Начать» открывает раздел с каталогом дыханий.
+                      isBreathingPractice(practice) ? (
+                        <button
+                          type="button"
+                          className="primary-button"
+                          onClick={props.onOpenPranayama}
+                        >
+                          <Wind size={16} />
+                          Дышать
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="primary-button"
+                          disabled={
+                            (!!props.activeTimerId && props.activeTimerId !== item.id) ||
+                            props.timerBusy === `start:${item.id}`
+                          }
+                          onClick={() => void props.onStartPractice(item)}
+                        >
+                          {props.activeTimerId === item.id
+                            ? props.timerBusy === `start:${item.id}`
+                              ? "Обновляю..."
+                              : "Таймер"
+                            : props.timerBusy === `start:${item.id}`
+                            ? "Запуск..."
+                            : "Начать"}
+                        </button>
+                      )
                     ) : null}
                     <button
                       type="button"
