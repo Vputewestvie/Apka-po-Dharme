@@ -248,6 +248,10 @@ export const practiceIdSchema = z.object({
   practiceId: z.string().min(1),
 });
 
+export const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "date must be YYYY-MM-DD");
+
+export const statisticsPeriodSchema = z.enum(["today", "week", "month", "year", "all"]).default("all");
+
 export const userIdSchema = z.object({
   userId: z.string().min(1),
 });

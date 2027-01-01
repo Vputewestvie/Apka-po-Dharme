@@ -6,6 +6,8 @@ import {
   ForbiddenError,
   UnauthorizedError,
   ValidationError,
+  isoDateSchema,
+  statisticsPeriodSchema,
   autoCompleteTimerSchema,
   cancelNotificationSchema,
   changeScheduledPracticeTimeSchema,
@@ -214,8 +216,9 @@ const routeDefinitions: RouteDefinition[] = [
     method: "GET",
     pathname: "/materials",
     handler: async (request, container) => {
+      const userId = requiredUserId(request);
       const practiceId = requiredQuery(request, "practiceId");
-      return ok(toJson(await container.practiceLibraryService.listMaterials(practiceId)));
+      return ok(toJson(await container.practiceLibraryService.listMaterials(practiceId, userId)));
     },
   },
   {
@@ -234,7 +237,7 @@ const routeDefinitions: RouteDefinition[] = [
     pathname: "/schedule",
     handler: async (request, container) => {
       const userId = requiredUserId(request);
-      const date = requiredQuery(request, "date");
+      const date = validateWith(isoDateSchema, requiredQuery(request, "date"));
       return ok(toJson(await container.scheduleService.getByDate(userId, date)));
     },
   },
@@ -394,7 +397,7 @@ const routeDefinitions: RouteDefinition[] = [
     pathname: "/statistics",
     handler: async (request, container) => {
       const userId = requiredUserId(request);
-      const period = (request.query?.period as "today" | "week" | "month" | "year" | "all" | undefined) ?? "all";
+      const period = validateWith(statisticsPeriodSchema, request.query?.period);
       return ok(toJson(await container.statisticsService.get({ userId, period })));
     },
   },

@@ -358,6 +358,127 @@ describe("Регрессии: таймер, материалы и коды от�
 
     expect(response.ok).toBe(true);
   });
+
+  it("GET /materials без авторизации даёт 401", async () => {
+    const { app, practiceId } = await setupTimer();
+
+    const response = await app.handleRequest({
+      method: "GET",
+      pathname: "/materials",
+      query: { practiceId },
+      context: { requestId: "m-unauth" },
+    });
+
+    expect(response.ok).toBe(false);
+    expect(asFailure(response).status).toBe(401);
+  });
+
+  it("GET /materials для чужой практики даёт 403", async () => {
+    const { app, practiceId } = await setupTimer();
+
+    const response = await app.handleRequest({
+      method: "GET",
+      pathname: "/materials",
+      query: { practiceId },
+      context: { requestId: "m-other", userId: "bob" },
+    });
+
+    expect(response.ok).toBe(false);
+    expect(asFailure(response).status).toBe(403);
+  });
+
+  it("GET /materials для несуществующей практики даёт 404", async () => {
+    const { app } = await setupTimer();
+
+    const response = await app.handleRequest({
+      method: "GET",
+      pathname: "/materials",
+      query: { practiceId: "nonexistent-practice-id" },
+      context: { requestId: "m-404", userId: "alice" },
+    });
+
+    expect(response.ok).toBe(false);
+    expect(asFailure(response).status).toBe(404);
+  });
+
+  it("GET /materials владельцу возвращает список материалов", async () => {
+    const { app, practiceId } = await setupTimer();
+
+    const created = await app.handleRequest({
+      method: "POST",
+      pathname: "/materials",
+      body: {
+        practiceId,
+        title: "Статья о дыхании",
+        url: "https://advayta.org/breath",
+        type: "article",
+        sourceDomain: "advayta.org",
+      },
+      context: { requestId: "m-create", userId: "alice" },
+    });
+    expect(created.ok).toBe(true);
+
+    const list = await app.handleRequest({
+      method: "GET",
+      pathname: "/materials",
+      query: { practiceId },
+      context: { requestId: "m-list", userId: "alice" },
+    });
+
+    expect(list.ok).toBe(true);
+    if (list.ok) {
+      const items = list.data as Array<{ title: string }>;
+      expect(items).toHaveLength(1);
+      expect(items[0].title).toBe("Статья о дыхании");
+    }
+  });
+
+  it("GET /statistics с невалидным period даёт 400", async () => {
+    const { app } = await setupTimer();
+
+    const response = await app.handleRequest({
+      method: "GET",
+      pathname: "/statistics",
+      query: { period: "invalid" },
+      context: { requestId: "stats-bad", userId: "alice" },
+    });
+
+    expect(response.ok).toBe(false);
+    expect(asFailure(response).status).toBe(400);
+  });
+
+  it("GET /statistics с валидным period и без period возвращает 200", async () => {
+    const { app } = await setupTimer();
+
+    const withPeriod = await app.handleRequest({
+      method: "GET",
+      pathname: "/statistics",
+      query: { period: "week" },
+      context: { requestId: "stats-week", userId: "alice" },
+    });
+    expect(withPeriod.ok).toBe(true);
+
+    const withoutPeriod = await app.handleRequest({
+      method: "GET",
+      pathname: "/statistics",
+      context: { requestId: "stats-default", userId: "alice" },
+    });
+    expect(withoutPeriod.ok).toBe(true);
+  });
+
+  it("GET /schedule с невалидным date даёт 400", async () => {
+    const { app } = await setupTimer();
+
+    const response = await app.handleRequest({
+      method: "GET",
+      pathname: "/schedule",
+      query: { date: "not-a-date" },
+      context: { requestId: "sched-bad", userId: "alice" },
+    });
+
+    expect(response.ok).toBe(false);
+    expect(asFailure(response).status).toBe(400);
+  });
 });
 
 describe("Авторизация: Telegram init data", () => {

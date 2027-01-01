@@ -98,7 +98,8 @@ export class PracticeLibraryService {
     return material;
   }
 
-  listMaterials(practiceId: string) {
+  async listMaterials(practiceId: string, userId: string) {
+    await this.requireOwned(practiceId, userId);
     return this.materialRepository.listByPracticeId(practiceId);
   }
 }
